@@ -40,7 +40,7 @@ pub fn run() {
 
             let resource_dir = app.path().resource_dir().ok();
             let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-            let bundled = default_bundled_data(resource_dir, cwd);
+            let bundled = default_bundled_data(resource_dir, cwd.clone());
             let _ = BUNDLED_DATA.set(bundled.clone());
 
             let config_path = user_data.join("config.json");
