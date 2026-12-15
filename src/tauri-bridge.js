@@ -1,0 +1,111 @@
+/**
+ * Electron API compatibility shim for the Tauri 2 shell.
+ * Electron keeps using preload.js; this file is a no-op outside Tauri.
+ */
+(function () {
+  'use strict';
+  if (window.electronAPI) return;
+  const t = window.__TAURI__;
+  if (!t?.core?.invoke) return;
+
+  const invoke = t.core.invoke.bind(t.core);
+  const listen = t.event?.listen?.bind(t.event);
+
+  let platform = 'linux';
+  invoke('platform').then((p) => {
+    platform = p === 'windows' ? 'win32' : p === 'macos' ? 'darwin' : p;
+  }).catch(() => {});
+
+  const listeners = {
+    closeWarning: [],
+    updateAvailable: [],
+    updateProgress: [],
+    updateDownloaded: [],
+    updateError: [],
+    modelProgress: [],
+  };
+
+  if (listen) {
+    listen('window:close-warning', (ev) => listeners.closeWarning.forEach((cb) => cb(ev.payload)));
+    listen('update-available', (ev) => listeners.updateAvailable.forEach((cb) => cb(ev.payload)));
+    listen('update-download-progress', (ev) => listeners.updateProgress.forEach((cb) => cb(ev.payload)));
+    listen('update-downloaded', (ev) => listeners.updateDownloaded.forEach((cb) => cb(ev.payload)));
+    listen('update-error', (ev) => listeners.updateError.forEach((cb) => cb(ev.payload)));
+    listen('models:progress', (ev) => listeners.modelProgress.forEach((cb) => cb(ev.payload)));
+  }
+
+  async function applyWebStorageImport() {
+    try {
+      const dump = await invoke('storage_load_dump');
+      if (!dump?.localStorage || typeof dump.localStorage !== 'object') return;
+      let n = 0;
+      for (const [k, v] of Object.entries(dump.localStorage)) {
+        if (typeof v === 'string') {
+          try { localStorage.setItem(k, v); n++; } catch {}
+        }
+      }
+      if (n) console.info(`[tauri-bridge] imported ${n} localStorage keys from Electron dump`);
+    } catch (e) {
+      console.warn('[tauri-bridge] storage import skipped', e);
+    }
+  }
+
+  invoke('migrate_electron_data').catch(() => {});
+  applyWebStorageImport();
+
+  window.electronAPI = {
+    get platform() { return platform; },
+
+    charList: () => invoke('char_list'),
+    charThumb: (name) => invoke('char_thumb', { name }),
+    charTags: () => invoke('char_tags'),
+    charThumbsReady: () => invoke('char_thumbs_ready'),
+    configGet: () => invoke('config_get'),
+    configSet: (key, val) => invoke('config_set', { key, value: val }),
+    configPickDataFolder: () => invoke('config_pick_data_folder'),
+
+    onCloseWarning: (cb) => listeners.closeWarning.push(cb),
+    onUpdateAvailable: (cb) => listeners.updateAvailable.push(cb),
+    onUpdateProgress: (cb) => listeners.updateProgress.push(cb),
+    onUpdateDownloaded: (cb) => listeners.updateDownloaded.push(cb),
+    onUpdateError: (cb) => listeners.updateError.push(cb),
+
+    installUpdate: async () => {
+      try {
+        if (t.updater?.check) {
+          const update = await t.updater.check();
+          if (update) {
+            await update.downloadAndInstall();
+            t.process?.relaunch?.();
+          }
+        } else {
+          await invoke('install_update');
+        }
+      } catch (e) {
+        listeners.updateError.forEach((cb) => cb(String(e)));
+      }
+    },
+
+    neoSaveImage: async (bytes) => {
+      const arr = bytes instanceof Uint8Array ? Array.from(bytes)
+        : bytes instanceof ArrayBuffer ? Array.from(new Uint8Array(bytes))
+        : Array.from(bytes);
+      return invoke('neo_save_image', { bytes: arr });
+    },
+
+    privateInvoke: async () => ({ error: 'private_extensions_not_ported' }),
+    privateOn: () => {},
+
+    pickLaunchScript: (key, title, message) =>
+      invoke('launcher_pick_script', { key, title, message }),
+    launchProcess: (key, args) => invoke('launcher_launch', { key, args: args || [] }),
+
+    llmGenerate: (opts) => invoke('llm_generate', { opts }),
+    llmModels: (url) => invoke('llm_models', { url }),
+
+    pickModelsFolder: () => invoke('models_pick_folder'),
+    downloadModel: (url, dst) => invoke('models_download', { args: { url, destPath: dst } }),
+    onModelProgress: (cb) => { listeners.modelProgress.push(cb); },
+    removeModelProgress: () => { listeners.modelProgress.length = 0; },
+  };
+})();
