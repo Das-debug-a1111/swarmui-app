@@ -1110,6 +1110,9 @@ const Comic = (() => {
         });
       });
       AS.savedIds = new Set(ids);
+      if (typeof IdBMirror !== 'undefined') {
+        IdBMirror.syncOut('swarm-comic', 'swarm-comic', 'kv').catch(() => {});
+      }
     } catch (err) {
       console.warn('[Comic] autosave failed:', err);
     } finally {
@@ -1125,6 +1128,14 @@ const Comic = (() => {
 
   async function restoreAutosave() {
     try {
+      if (typeof IdBMirror !== 'undefined') {
+        try {
+          await IdBMirror.syncInIfEmpty('swarm-comic', 'swarm-comic', 'kv', async () => {
+            const meta = await asTx('readonly', store => store.get('meta')).then(r => r?.result ?? null);
+            return !(meta && Array.isArray(meta.order) && meta.order.length);
+          });
+        } catch (e) { console.warn('[Comic] mirror import:', e); }
+      }
       const meta = await asTx('readonly', store => store.get('meta')).then(r => r?.result ?? null);
       if (meta && Array.isArray(meta.order) && meta.order.length) {
         const reqs = await asTx('readonly', store => meta.order.map(id => store.get('page:' + id)));

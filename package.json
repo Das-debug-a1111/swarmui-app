@@ -1,7 +1,7 @@
 {
   "name": "swarm-app",
   "version": "2.3.5",
-  "description": "A native Electron frontend for SwarmUI — Txt2Img, Inpaint, Scheduler, Character Selector",
+  "description": "SwarmUI desktop frontend (Electron on main; Tauri/Rust shell on branch rust)",
   "author": "das",
   "license": "MIT",
   "main": "main.js",
@@ -10,7 +10,14 @@
     "relance": "bash scripts/relance.sh",
     "build:mac": "electron-builder --mac",
     "build:win": "electron-builder --win",
-    "build:linux": "electron-builder --linux"
+    "build:linux": "electron-builder --linux",
+    "test": "node --test test/*.test.js",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "prepare:ui": "node scripts/prepare-tauri-ui.mjs",
+    "measure": "node scripts/measure-footprint.mjs"
   },
   "build": {
     "appId": "com.swarmui.app",
@@ -76,6 +83,7 @@
     "jszip": "^3.10.1"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.9.6",
     "electron": "^34.0.0",
     "electron-builder": "^25.0.0"
   }

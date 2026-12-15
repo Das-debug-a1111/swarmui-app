@@ -36,4 +36,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   downloadModel:        (url, dst) => ipcRenderer.invoke('models:download', { url, destPath: dst }),
   onModelProgress:      (cb)       => ipcRenderer.on('models:progress', (_, d) => cb(d)),
   removeModelProgress:  ()         => ipcRenderer.removeAllListeners('models:progress'),
+
+  // IndexedDB file mirrors (shared with Tauri shell on branch rust)
+  idbMirrorWrite:       (name, dump) => ipcRenderer.invoke('idbMirror:write', name, dump),
+  idbMirrorRead:        (name)       => ipcRenderer.invoke('idbMirror:read', name),
+  idbMirrorDir:         ()           => ipcRenderer.invoke('idbMirror:dir'),
 });

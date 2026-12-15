@@ -1473,6 +1473,7 @@ function taskNameFromPrompt(prompt) {
 }
 
 async function addTxt2ImgToQueue() {
+  if (typeof LazyTabs !== 'undefined') await LazyTabs.ensure('scheduler');
   const cap = captureTxt2ImgTask();
   if (!cap) return;
   const task = await Scheduler.addSnapshotTask({
@@ -2198,6 +2199,11 @@ function loadPresets() {
     .forEach(id => $(id).disabled = false);
 }
 
+// Tauri bridge imports Electron localStorage asynchronously; refresh the list once it lands.
+window.addEventListener('swarm-storage-imported', () => {
+  try { loadPresets(); } catch {}
+});
+
 // Modèles de départ Anima : réglages de génération seulement (ni prompt, ni modèle, ni taille), non modifiables.
 // Valeurs : fiche officielle d'Anima et doc SwarmUI ; le CFG d'Aesthetic et le sampler de Turbo viennent de guides, à ajuster à l'usage.
 const BUILTIN_PRESETS = {
@@ -2404,7 +2410,10 @@ $('btn-preset-delete').addEventListener('click', async () => {
 });
 
 // ── Tab switching ─────────────────────────────────────────────────────────────
-function switchTab(tab) {
+async function switchTab(tab) {
+  if (typeof LazyTabs !== 'undefined') {
+    try { await LazyTabs.ensure(tab); } catch (e) { console.warn('[LazyTabs]', e); toast('Onglet indisponible : ' + e.message, 'error'); return; }
+  }
   document.querySelectorAll('.tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
 
   const isTxt   = tab === 'txt2img';
@@ -2439,9 +2448,12 @@ function switchTab(tab) {
 }
 
 document.querySelectorAll('.tab').forEach(tab => {
-  tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+  tab.addEventListener('click', () => { void switchTab(tab.dataset.tab); });
 });
-if (Ext.firstTab) switchTab(Ext.firstTab);
+if (Ext.firstTab) void switchTab(Ext.firstTab);
+// XYZ grid is optional UI on Txt2Img — load after first paint
+(window.requestIdleCallback || ((fn) => setTimeout(fn, 1500)))(() => { LazyTabs?.ensureXyz?.().catch(() => {}); });
+
 
 // ── Scheduler : deux modes dans le même onglet ────────────────────────────────
 // « Génération » = file SwarmUI (scheduler.js) ; « Inpaint par lot » = Forge (inpaintScheduler.js)
@@ -2456,33 +2468,34 @@ function setSchedulerMode(mode) {
 document.querySelectorAll('#sch-mode button').forEach(b => b.addEventListener('click', () => setSchedulerMode(b.dataset.mode)));
 
 // ── Send to Inpaint (from gallery) ───────────────────────────────────────────
-function sendToInpaint(url) {
-  switchTab('inpaint');
+async function sendToInpaint(url) {
+  await switchTab('inpaint');
   Inpaint.loadFromSrc(url);
 }
 
 // ── Send to Edit (from gallery) ──────────────────────────────────────────────
-function sendToEdit(url) {
-  switchTab('flux');
+async function sendToEdit(url) {
+  await switchTab('flux');
   Flux.loadFromSrc(url);
 }
 
 // ── Send to Watermark (from gallery) ─────────────────────────────────────────
 // 💧 depuis une galerie : l'image rejoint l'onglet Twitter, où se trouve le filigrane
-function sendToWatermark(url) {
-  switchTab('twitter');
+async function sendToWatermark(url) {
+  await switchTab('twitter');
   Watermark.loadFromSrc(url);
 }
 
 // ── Send to Comic (from gallery) ─────────────────────────────────────────────
-function sendToComic(url) {
-  switchTab('comic');
+async function sendToComic(url) {
+  await switchTab('comic');
   Comic.loadFromSrc(url);
 }
 
 // ── Send to Scheduler (from gallery) ─────────────────────────────────────────
 // 📅 sur une image : ajoute les réglages actuels de Txt2Img à la file, avec la seed de cette image
 async function sendToScheduler(seed) {
+  if (typeof LazyTabs !== 'undefined') await LazyTabs.ensure('scheduler');
   const cap = captureTxt2ImgTask();
   if (!cap) return;
   const s = parseInt(seed, 10);
@@ -2857,8 +2870,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // Init character selector
   CharSelector.bindControls();
 
-  // Init inpaint (binds events only, no API calls yet)
-  Inpaint.init();
+  // Inpaint binds on first open of the tab (lazy-tabs) — avoid loading its script at idle.
 
   // ── Txt2Img instance bar ──────────────────────────────────────────────────
   App.t2iBar = createInstanceBar(document.getElementById('txt2img-inst-bar'), {
@@ -2874,8 +2886,14 @@ window.addEventListener('DOMContentLoaded', () => {
     },
   });
 
-  // Load local presets (no server needed)
+  // Load local presets (no server needed). Tauri may still be filling localStorage
+  // from Electron asynchronously — refresh again when that promise settles.
   loadPresets();
+  window.electronAPI?.whenStorageReady?.().then(() => {
+    loadPresets();
+    const n = App.presets?.length || 0;
+    if (n) toast(`${n} preset${n > 1 ? 's' : ''} local${n > 1 ? 'aux' : ''} chargé${n > 1 ? 's' : ''}`, 2500);
+  }).catch(() => {});
 
   // Auto-connect
   connect();

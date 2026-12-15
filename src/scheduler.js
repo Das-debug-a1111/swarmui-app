@@ -1487,6 +1487,9 @@ const Scheduler = (() => {
         localStorage.removeItem('sws_tasks');
         localStorage.removeItem('sws_nextid');
         localStorage.removeItem('sws_task_presets');
+        if (typeof IdBMirror !== 'undefined') {
+          IdBMirror.syncOut('swarm-scheduler', DB.name, DB.store).catch(() => {});
+        }
       } catch (e) {
         if (!_saveWarned) { _saveWarned = true; toast('Impossible d\'enregistrer la file : ' + e.message, 'error'); }
       }
@@ -1494,6 +1497,14 @@ const Scheduler = (() => {
   }
 
   async function loadStorage() {
+    if (typeof IdBMirror !== 'undefined') {
+      try {
+        await IdBMirror.syncInIfEmpty('swarm-scheduler', DB.name, DB.store, async () => {
+          const t = await dbGet('tasks');
+          return !t || (Array.isArray(t) && t.length === 0);
+        });
+      } catch (e) { console.warn('[Scheduler] mirror import:', e); }
+    }
     let tasks = null, nextId = null, presets = null;
     try {
       tasks   = await dbGet('tasks');
@@ -1519,6 +1530,9 @@ const Scheduler = (() => {
     S.nextId = Math.max(nextId || 1, ...S.tasks.map(t => t.id + 1), 1);
     S.taskPresets = presets || [];
     if (migrated) save();
+    else if (typeof IdBMirror !== 'undefined' && S.tasks.length) {
+      IdBMirror.syncOut('swarm-scheduler', DB.name, DB.store).catch(() => {});
+    }
   }
 
   function exportQueue() {

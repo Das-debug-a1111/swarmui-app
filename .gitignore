@@ -1,9 +1,12 @@
 node_modules/
 dist/
 out/
+ui-dist/
+src-tauri/target/
 *.log
 .DS_Store
 Thumbs.db
 .claude/
 graphify-out/
 private/
+.tauri-measurements.json

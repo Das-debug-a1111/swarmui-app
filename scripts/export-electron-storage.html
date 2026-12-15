@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Export Swarm-App storage → Tauri</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; }
+    button { padding: 0.6rem 1rem; font-size: 1rem; cursor: pointer; }
+    pre { background: #0d1117; color: #c9d1d9; padding: 1rem; overflow: auto; max-height: 20rem; }
+    code { font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <h1>Export localStorage (Electron → Tauri)</h1>
+  <p>
+    <strong>Normal path:</strong> Tauri now auto-reads Electron’s Chromium
+    <code>Local Storage/leveldb</code> (macOS:
+    <code>~/Library/Application Support/swarm-app/Local Storage/leveldb</code>)
+    and imports missing keys such as <code>swarmapp-presets</code> without
+    overwriting anything already in the Tauri webview.
+  </p>
+  <p>
+    Use this page only if auto-import failed. Open it <strong>inside Electron Swarm-App</strong>
+    (or paste the script in DevTools), download the JSON, then place it as
+    <code>web-storage-import.json</code> in the Tauri app data dir
+    (<code>~/Library/Application Support/com.swarmui.desktop/</code> on macOS),
+    or import via Rust command <code>storage_import_dump</code>. Existing dump keys are kept
+    (fill-missing only).
+  </p>
+  <button id="btn">Exporter localStorage</button>
+  <pre id="out"></pre>
+  <script>
+    document.getElementById('btn').onclick = () => {
+      const local = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        local[k] = localStorage.getItem(k);
+      }
+      const dump = { localStorage: local, exportedAt: new Date().toISOString() };
+      const text = JSON.stringify(dump, null, 2);
+      document.getElementById('out').textContent = text.slice(0, 4000) + (text.length > 4000 ? '\n…' : '');
+      const blob = new Blob([text], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'web-storage-import.json';
+      a.click();
+    };
+  </script>
+</body>
+</html>
