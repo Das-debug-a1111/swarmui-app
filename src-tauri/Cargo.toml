@@ -5,7 +5,7 @@ description = "Swarm-App desktop shell (Tauri) — Txt2Img, Inpaint, Scheduler, 
 authors = ["das"]
 license = "MIT"
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.85.0"
 
 [lib]
 name = "swarm_app_lib"

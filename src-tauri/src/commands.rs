@@ -614,8 +614,9 @@ pub async fn llm_generate(opts: LlmGenerateOpts) -> Value {
             return json!({ "error": format!("Ollama ne répond pas à {base} — est-il lancé ?") });
         }
     };
+    let mut status = res.status();
     let mut data: Value = res.json().await.unwrap_or(Value::Null);
-    if res.status().as_u16() == 400
+    if status.as_u16() == 400
         && data
             .get("error")
             .and_then(|e| e.as_str())
@@ -631,13 +632,14 @@ pub async fn llm_generate(opts: LlmGenerateOpts) -> Value {
                 return json!({ "error": format!("Ollama ne répond pas à {base} — est-il lancé ?") });
             }
         };
+        status = res.status();
         data = res.json().await.unwrap_or(Value::Null);
     }
-    if !res.status().is_success() {
+    if !status.is_success() {
         let err = data
             .get("error")
             .cloned()
-            .unwrap_or_else(|| json!(format!("Ollama a répondu HTTP {}.", res.status())));
+            .unwrap_or_else(|| json!(format!("Ollama a répondu HTTP {status}.")));
         return json!({ "error": err });
     }
     let text = llm_clean_text(

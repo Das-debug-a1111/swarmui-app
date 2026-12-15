@@ -22,6 +22,12 @@ pub fn run() {
         .register_uri_scheme_protocol("neoimg", |ctx, request| {
             let state = ctx.app_handle().state::<Arc<AppState>>();
             serve_neo_image(&state, request.uri().path())
+                .unwrap_or_else(|_| {
+                    tauri::http::Response::builder()
+                        .status(500)
+                        .body(Vec::new())
+                        .expect("neoimg error response")
+                })
         })
         .setup(|app| {
             let user_data = app
