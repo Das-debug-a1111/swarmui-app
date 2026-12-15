@@ -85,6 +85,17 @@ npm start
 
 Requires [Node.js](https://nodejs.org/) 18+.
 
+### Rust / Tauri shell (branch `rust`)
+
+An alternate desktop shell built with **Tauri 2** (Rust + system webview) lives on the `rust` branch. It reuses this frontend and aims at smaller installs and lower overhead. See [`docs/rust-migration.md`](docs/rust-migration.md).
+
+```bash
+git checkout rust
+npm install
+npm run tauri:dev    # needs Rust stable + WebKitGTK (Linux) / WebView2 / macOS webview
+npm run tauri:build
+```
+
 ## Configuration
 
 ### SwarmUI host
