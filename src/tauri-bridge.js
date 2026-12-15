@@ -34,17 +34,20 @@
     listen('models:progress', (ev) => listeners.modelProgress.forEach((cb) => cb(ev.payload)));
   }
 
+  /** Fill missing localStorage keys only — never overwrite Tauri/WebKit values. */
   async function applyWebStorageImport() {
     try {
+      // Ensure Electron Chromium LevelDB → web-storage-import.json ran first.
+      await invoke('migrate_electron_data').catch(() => null);
       const dump = await invoke('storage_load_dump');
       if (!dump?.localStorage || typeof dump.localStorage !== 'object') return;
       let n = 0;
       for (const [k, v] of Object.entries(dump.localStorage)) {
-        if (typeof v === 'string') {
-          try { localStorage.setItem(k, v); n++; } catch {}
-        }
+        if (typeof v !== 'string') continue;
+        if (localStorage.getItem(k) !== null) continue;
+        try { localStorage.setItem(k, v); n++; } catch {}
       }
-      if (n) console.info(`[tauri-bridge] imported ${n} localStorage keys from Electron dump`);
+      if (n) console.info(`[tauri-bridge] imported ${n} missing localStorage keys (Electron LevelDB / dump)`);
     } catch (e) {
       console.warn('[tauri-bridge] storage import skipped', e);
     }

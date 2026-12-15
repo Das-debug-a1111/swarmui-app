@@ -7,15 +7,25 @@
     body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; }
     button { padding: 0.6rem 1rem; font-size: 1rem; cursor: pointer; }
     pre { background: #0d1117; color: #c9d1d9; padding: 1rem; overflow: auto; max-height: 20rem; }
+    code { font-size: 0.9em; }
   </style>
 </head>
 <body>
   <h1>Export localStorage (Electron → Tauri)</h1>
   <p>
-    Ouvre ce fichier <strong>dans l’app Electron Swarm-App</strong> (ou colle le script
-    dans la DevTools console), puis télécharge le JSON. Place-le ensuite comme
-    <code>web-storage-import.json</code> dans le dossier données Tauri, ou importe-le
-    via la commande Rust <code>storage_import_dump</code>.
+    <strong>Normal path:</strong> Tauri now auto-reads Electron’s Chromium
+    <code>Local Storage/leveldb</code> (macOS:
+    <code>~/Library/Application Support/swarm-app/Local Storage/leveldb</code>)
+    and imports missing keys such as <code>swarmapp-presets</code> without
+    overwriting anything already in the Tauri webview.
+  </p>
+  <p>
+    Use this page only if auto-import failed. Open it <strong>inside Electron Swarm-App</strong>
+    (or paste the script in DevTools), download the JSON, then place it as
+    <code>web-storage-import.json</code> in the Tauri app data dir
+    (<code>~/Library/Application Support/com.swarmui.desktop/</code> on macOS),
+    or import via Rust command <code>storage_import_dump</code>. Existing dump keys are kept
+    (fill-missing only).
   </p>
   <button id="btn">Exporter localStorage</button>
   <pre id="out"></pre>

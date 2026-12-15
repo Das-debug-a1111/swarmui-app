@@ -1,3 +1,4 @@
+mod chromium_ls;
 mod commands;
 mod idb_mirror;
 mod migration;

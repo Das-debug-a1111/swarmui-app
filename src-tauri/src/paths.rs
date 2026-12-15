@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
-/// Electron `userData` directory for productName/name `swarm-app`.
-/// Used to migrate config.json / neo-images without touching Electron installs on `main`.
+/// Electron `userData` directory for package.json `name` `swarm-app`
+/// (macOS: `~/Library/Application Support/swarm-app`).
+/// Used to migrate config.json, neo-images, and Chromium `Local Storage/leveldb`
+/// without touching Electron installs on `main`.
 pub fn electron_user_data_candidates() -> Vec<PathBuf> {
     let mut out = Vec::new();
     #[cfg(target_os = "linux")]

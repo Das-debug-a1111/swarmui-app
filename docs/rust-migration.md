@@ -16,7 +16,7 @@ Branch: **`rust`** (draft PR to `main`; do not merge until parity + RAM goals ve
 
 - Config, character data IPC, model download + progress, launchers, Neo images + `neoimg://`, Ollama
 - **IndexedDB file mirrors** for Scheduler (`swarm-scheduler`) and Comic (`swarm-comic`) under `userData/idb-mirrors/` — written by both Electron and Tauri; Tauri seeds from Electron’s folder on first run
-- **localStorage** import via `web-storage-import.json` / export helper
+- **localStorage** auto-import from Electron Chromium `Local Storage/leveldb` (fill-missing only) + manual `web-storage-import.json` / export helper
 - **`private/`**: `renderer.js` copied when present; `privateInvoke` / `privateOn` event bus on Tauri (Node `private/main.js` native handlers still Electron-only — migrate those to Rust if needed)
 - Updater plugin + public key wired; signed artifacts when `TAURI_SIGNING_PRIVATE_KEY` is set in CI
 - Packaging CI matrix: Linux / macOS / Windows
@@ -54,8 +54,23 @@ Latest matched run (**2026-12-15**, Europe/Paris):
 |------|----------|
 | `config.json`, `neo-images/` | Auto-copy from Electron userData on first Tauri launch |
 | Scheduler queue / Comic autosave | Dual-write IndexedDB → `idb-mirrors/*.json`; import if IDB empty |
-| Presets / settings (`localStorage`) | `scripts/export-electron-storage.html` → `web-storage-import.json` |
+| Presets / settings (`localStorage`) | **Auto:** read Electron Chromium LevelDB (`…/swarm-app/Local Storage/leveldb`), merge into Tauri `web-storage-import.json`, apply **only missing** keys in the webview. Manual fallback: `scripts/export-electron-storage.html` |
 | `private/` native Node handlers | Not executed in Tauri; renderer hooks only |
+
+### Why presets were missing on first Tauri launch (macOS)
+
+Electron stores presets in **Chromium DOM `localStorage`**, key `swarmapp-presets` (see `src/app.js`), not in `config.json`.
+
+| Shell | App data directory (macOS) |
+|-------|----------------------------|
+| Electron (`name`: `swarm-app`) | `~/Library/Application Support/swarm-app/` |
+| Tauri (`identifier`: `com.swarmui.desktop`) | `~/Library/Application Support/com.swarmui.desktop/` |
+
+Inside Electron’s folder, Chromium keeps localStorage as LevelDB under `Local Storage/leveldb/`. Tauri’s WKWebView has a separate origin/store, so those keys do not appear until imported.
+
+**Recovery (automatic):** relaunch `npm run tauri:dev` / the Tauri build after this fix. On startup the bridge calls `migrate_electron_data`, which reads the Electron LevelDB (read-only, non-destructive) and fills any keys still absent in Tauri’s webview — including `swarmapp-presets`. Electron’s folder is never modified.
+
+**Recovery (manual, if LevelDB is locked/corrupt):** open Electron Swarm-App → DevTools console or `scripts/export-electron-storage.html` → save `web-storage-import.json` into the Tauri app data dir above → relaunch Tauri.
 
 ## Packaging & auto-update
 
@@ -78,7 +93,7 @@ npm run measure
 
 ## Tests & CI
 
-- Node tests + Rust unit tests (download guards, LLM clean, IDB mirror names, migration copy)
+- Node tests + Rust unit tests (download guards, LLM clean, IDB mirror names, migration copy, Chromium localStorage LevelDB import / fill-missing)
 - `.github/workflows/rust-ci.yml`: js-tests, rust-tests, packaging on ubuntu/macOS/windows
 
 ## Parity QA (Xvfb, no SwarmUI backend)
