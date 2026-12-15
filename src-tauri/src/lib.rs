@@ -1,9 +1,12 @@
 mod commands;
+mod idb_mirror;
 mod migration;
 mod paths;
+mod private_ext;
 mod state;
 
 use paths::{default_bundled_data, electron_user_data_candidates};
+use private_ext::PrivateBus;
 use state::{AppConfig, AppState, BUNDLED_DATA};
 use std::collections::HashMap;
 use std::fs;
@@ -17,8 +20,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
-        // Updater plugin is wired in packaging once a signing pubkey is configured
-        // (see docs/rust-migration.md). Keep process plugin for relaunch hooks.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol("neoimg", |ctx, request| {
             let state = ctx.app_handle().state::<Arc<AppState>>();
             serve_neo_image(&state, request.uri().path())
@@ -73,13 +75,20 @@ pub fn run() {
             let state = Arc::new(AppState {
                 config: Mutex::new(config),
                 config_path,
-                user_data_dir: user_data,
+                user_data_dir: user_data.clone(),
                 data_path: Mutex::new(data_path),
                 char_list: Mutex::new(None),
                 char_thumbs: Mutex::new(None),
                 tag_assist: Mutex::new(None),
                 launched: Mutex::new(HashMap::new()),
             });
+            let _ = idb_mirror::seed_from_electron(&state);
+
+            let private_bus = PrivateBus::default();
+            if let Some(root) = private_ext::discover_private_root(&cwd, app.path().resource_dir().ok()) {
+                *private_bus.meta.lock().unwrap() = private_ext::load_meta(&root);
+            }
+            app.manage(private_bus);
             app.manage(state);
             Ok(())
         })
@@ -103,6 +112,12 @@ pub fn run() {
             commands::storage_import_dump,
             commands::storage_load_dump,
             commands::install_update,
+            idb_mirror::idb_mirror_write,
+            idb_mirror::idb_mirror_read,
+            idb_mirror::idb_mirror_dir,
+            idb_mirror::idb_mirror_seed,
+            private_ext::private_status,
+            private_ext::private_invoke,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Swarm-App (Tauri)");

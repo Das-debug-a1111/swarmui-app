@@ -51,7 +51,10 @@
   }
 
   invoke('migrate_electron_data').catch(() => {});
+  invoke('idb_mirror_seed').catch(() => {});
   applyWebStorageImport();
+
+  const privateListeners = {};
 
   window.electronAPI = {
     get platform() { return platform; },
@@ -93,8 +96,19 @@
       return invoke('neo_save_image', { bytes: arr });
     },
 
-    privateInvoke: async () => ({ error: 'private_extensions_not_ported' }),
-    privateOn: () => {},
+    privateInvoke: (channel, ...args) =>
+      invoke('private_invoke', { channel, payload: args.length <= 1 ? (args[0] ?? null) : args }),
+    privateOn: (channel, cb) => {
+      if (!privateListeners[channel]) {
+        privateListeners[channel] = [];
+        if (listen) {
+          listen('private:' + channel, (ev) => {
+            privateListeners[channel].forEach((fn) => fn(ev.payload));
+          });
+        }
+      }
+      privateListeners[channel].push(cb);
+    },
 
     pickLaunchScript: (key, title, message) =>
       invoke('launcher_pick_script', { key, title, message }),
@@ -107,5 +121,9 @@
     downloadModel: (url, dst) => invoke('models_download', { args: { url, destPath: dst } }),
     onModelProgress: (cb) => { listeners.modelProgress.push(cb); },
     removeModelProgress: () => { listeners.modelProgress.length = 0; },
+
+    idbMirrorWrite: (name, dump) => invoke('idb_mirror_write', { name, dump }),
+    idbMirrorRead: (name) => invoke('idb_mirror_read', { name }),
+    idbMirrorDir: () => invoke('idb_mirror_dir'),
   };
 })();

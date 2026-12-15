@@ -57,5 +57,12 @@
     },
     "createUpdaterArtifacts": false
   },
-  "plugins": {}
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENDNjUxRDkzNTFCNTc3MkMKUldRc2Q3VlJreDFsekp0Ry9vT05hR1FGT2ZHT3RHOUJSOENpUHN4QXM5bm1URzJoci9UaCtSVUUK",
+      "endpoints": [
+        "https://github.com/Das-debug-a1111/swarmui-app/releases/latest/download/latest.json"
+      ]
+    }
+  }
 }

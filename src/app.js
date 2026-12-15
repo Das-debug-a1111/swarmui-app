@@ -2404,7 +2404,10 @@ $('btn-preset-delete').addEventListener('click', async () => {
 });
 
 // ── Tab switching ─────────────────────────────────────────────────────────────
-function switchTab(tab) {
+async function switchTab(tab) {
+  if (typeof LazyTabs !== 'undefined') {
+    try { await LazyTabs.ensure(tab); } catch (e) { console.warn('[LazyTabs]', e); toast('Onglet indisponible : ' + e.message, 'error'); return; }
+  }
   document.querySelectorAll('.tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
 
   const isTxt   = tab === 'txt2img';
@@ -2439,9 +2442,12 @@ function switchTab(tab) {
 }
 
 document.querySelectorAll('.tab').forEach(tab => {
-  tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+  tab.addEventListener('click', () => { void switchTab(tab.dataset.tab); });
 });
-if (Ext.firstTab) switchTab(Ext.firstTab);
+if (Ext.firstTab) void switchTab(Ext.firstTab);
+// XYZ grid is optional UI on Txt2Img — load after first paint
+requestIdleCallback?.(() => { LazyTabs?.ensureXyz?.().catch(() => {}); }) || setTimeout(() => { LazyTabs?.ensureXyz?.().catch(() => {}); }, 1500);
+
 
 // ── Scheduler : deux modes dans le même onglet ────────────────────────────────
 // « Génération » = file SwarmUI (scheduler.js) ; « Inpaint par lot » = Forge (inpaintScheduler.js)

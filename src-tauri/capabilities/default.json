@@ -11,6 +11,7 @@
     "core:path:default",
     "dialog:default",
     "opener:default",
-    "process:default"
+    "process:default",
+    "updater:default"
   ]
 }

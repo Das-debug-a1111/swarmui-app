@@ -532,6 +532,25 @@ ipcMain.handle('app:installUpdate', () => {
   autoUpdater.quitAndInstall();
 });
 
+// ── IPC: IndexedDB file mirrors (Scheduler / Comic) for Electron ↔ Tauri ──────
+const IDB_MIRROR_DIR = () => path.join(app.getPath('userData'), 'idb-mirrors');
+const IDB_MIRROR_NAME = /^[a-z0-9._-]{1,64}$/i;
+ipcMain.handle('idbMirror:write', async (_, name, dump) => {
+  if (typeof name !== 'string' || !IDB_MIRROR_NAME.test(name)) throw new Error('nom de miroir invalide');
+  await fs.mkdir(IDB_MIRROR_DIR(), { recursive: true });
+  const dest = path.join(IDB_MIRROR_DIR(), name + '.json');
+  await fs.writeFile(dest, JSON.stringify(dump));
+  return { ok: true, path: dest };
+});
+ipcMain.handle('idbMirror:read', async (_, name) => {
+  if (typeof name !== 'string' || !IDB_MIRROR_NAME.test(name)) return null;
+  try {
+    return JSON.parse(await fs.readFile(path.join(IDB_MIRROR_DIR(), name + '.json'), 'utf8'));
+  } catch { return null; }
+});
+// Also expose Electron userData path so Tauri migration can find mirrors written here.
+ipcMain.handle('idbMirror:dir', () => IDB_MIRROR_DIR());
+
 function sendToWindow(channel, ...args) {
   const win = BrowserWindow.getAllWindows()[0];
   if (win) win.webContents.send(channel, ...args);
