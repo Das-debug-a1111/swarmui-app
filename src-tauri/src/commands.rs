@@ -1,4 +1,4 @@
-use crate::migration::{import_web_storage_dump, load_web_storage_dump, migrate_from_electron};
+use crate::migration::{import_web_storage_dump, migrate_from_electron};
 use crate::state::AppState;
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use flate2::read::GzDecoder;
@@ -698,7 +698,9 @@ pub fn storage_import_dump(state: State<'_, Arc<AppState>>, dump: Value) -> Resu
 
 #[tauri::command]
 pub fn storage_load_dump(state: State<'_, Arc<AppState>>) -> Result<Option<Value>, String> {
-    load_web_storage_dump(&state)
+    // Filter multi‑MB Electron keys (e.g. tc-extra) so IPC + WKWebView quota
+    // can still apply swarmapp-presets on http://127.0.0.1:1430 and tauri://localhost.
+    crate::migration::load_web_storage_dump_for_webview(&state)
 }
 
 #[tauri::command]

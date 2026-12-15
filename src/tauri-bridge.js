@@ -34,33 +34,73 @@
     listen('models:progress', (ev) => listeners.modelProgress.forEach((cb) => cb(ev.payload)));
   }
 
-  /** Fill missing localStorage keys only — never overwrite Tauri/WebKit values. */
+  /** Apply these before bulky chat/UI keys so presets survive quota pressure. */
+  const IMPORT_PRIORITY = [
+    'swarmapp-presets',
+    'swi-inpaint-presets',
+    'swi-ips-presets',
+    'swarm-host',
+    'swarm-theme',
+    'swarm-model',
+    'tw-preset',
+  ];
+
+  function importEntryOrder(a, b) {
+    const ia = IMPORT_PRIORITY.indexOf(a[0]);
+    const ib = IMPORT_PRIORITY.indexOf(b[0]);
+    const pa = ia === -1 ? IMPORT_PRIORITY.length : ia;
+    const pb = ib === -1 ? IMPORT_PRIORITY.length : ib;
+    return pa - pb;
+  }
+
+  /**
+   * Fill missing localStorage keys only — never overwrite Tauri/WebKit values.
+   * Works for both `http://127.0.0.1:1430` (tauri:dev) and `tauri://localhost`
+   * (packaged / asset protocol). Rust drops multi‑MB Electron keys (tc-extra, …)
+   * so IPC + WKWebView quota can still apply swarmapp-presets.
+   */
   async function applyWebStorageImport() {
     try {
-      // Ensure Electron Chromium LevelDB → web-storage-import.json ran first.
       await invoke('migrate_electron_data').catch(() => null);
       const dump = await invoke('storage_load_dump');
       if (!dump?.localStorage || typeof dump.localStorage !== 'object') return;
+      const skipped = Array.isArray(dump.skippedOversizeKeys) ? dump.skippedOversizeKeys : [];
+      if (skipped.length) {
+        console.info(`[tauri-bridge] skipped ${skipped.length} oversize Electron key(s)`, skipped);
+      }
       let n = 0;
-      for (const [k, v] of Object.entries(dump.localStorage)) {
+      const entries = Object.entries(dump.localStorage).sort(importEntryOrder);
+      for (const [k, v] of entries) {
         if (typeof v !== 'string') continue;
         if (localStorage.getItem(k) !== null) continue;
-        try { localStorage.setItem(k, v); n++; } catch {}
+        try {
+          localStorage.setItem(k, v);
+          n++;
+        } catch (err) {
+          console.warn(`[tauri-bridge] localStorage.setItem failed for ${k}`, err);
+        }
       }
-      if (n) console.info(`[tauri-bridge] imported ${n} missing localStorage keys (Electron LevelDB / dump)`);
+      if (n) {
+        console.info(`[tauri-bridge] imported ${n} missing localStorage keys @ ${location.origin}`);
+      }
+      // App.js re-runs loadPresets — import is async and races first paint.
+      window.dispatchEvent(new CustomEvent('swarm-storage-imported', {
+        detail: { imported: n, origin: location.origin, skippedOversize: skipped },
+      }));
     } catch (e) {
       console.warn('[tauri-bridge] storage import skipped', e);
     }
   }
 
-  invoke('migrate_electron_data').catch(() => {});
   invoke('idb_mirror_seed').catch(() => {});
-  applyWebStorageImport();
+  const storageReady = applyWebStorageImport();
 
   const privateListeners = {};
 
   window.electronAPI = {
     get platform() { return platform; },
+    /** Resolves after Electron→webview localStorage fill-missing finishes. */
+    whenStorageReady: () => storageReady,
 
     charList: () => invoke('char_list'),
     charThumb: (name) => invoke('char_thumb', { name }),

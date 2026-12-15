@@ -218,6 +218,52 @@ pub fn load_web_storage_dump(state: &AppState) -> Result<Option<Value>, String> 
     Ok(Some(v))
 }
 
+/// Per-value size cap when shipping the dump across Tauri IPC into WKWebView
+/// `localStorage`. Electron can store multi‑MB keys (e.g. `tc-extra` ~12 MB) that
+/// blow IPC / quota; presets (`swarmapp-presets`) are only a few KB.
+pub const MAX_WEBVIEW_IMPORT_VALUE_BYTES: usize = 256_000;
+
+/// Like [`load_web_storage_dump`], but drops oversize localStorage values so the
+/// bridge can actually apply presets on `tauri://localhost` (and stay under quota).
+pub fn load_web_storage_dump_for_webview(state: &AppState) -> Result<Option<Value>, String> {
+    let Some(mut dump) = load_web_storage_dump(state)? else {
+        return Ok(None);
+    };
+    let skipped = filter_oversize_local_storage(&mut dump, MAX_WEBVIEW_IMPORT_VALUE_BYTES);
+    if let Some(obj) = dump.as_object_mut() {
+        obj.insert(
+            "skippedOversizeKeys".into(),
+            Value::Array(skipped.into_iter().map(Value::String).collect()),
+        );
+    }
+    Ok(Some(dump))
+}
+
+/// Remove localStorage string values larger than `max_bytes`. Returns dropped keys.
+pub fn filter_oversize_local_storage(dump: &mut Value, max_bytes: usize) -> Vec<String> {
+    let mut skipped = Vec::new();
+    let Some(ls) = dump
+        .as_object_mut()
+        .and_then(|o| o.get_mut("localStorage"))
+        .and_then(|v| v.as_object_mut())
+    else {
+        return skipped;
+    };
+    let oversize: Vec<String> = ls
+        .iter()
+        .filter_map(|(k, v)| {
+            v.as_str()
+                .filter(|s| s.len() > max_bytes)
+                .map(|_| k.clone())
+        })
+        .collect();
+    for k in oversize {
+        ls.remove(&k);
+        skipped.push(k);
+    }
+    skipped
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -329,5 +375,21 @@ mod tests {
         assert_eq!(report2["addedKeys"], 0);
         let dump2 = load_web_storage_dump(&state).unwrap().unwrap();
         assert_eq!(dump2["localStorage"]["swarmapp-presets"], "{\"kept\":1}");
+    }
+
+    #[test]
+    fn filter_drops_oversize_keeps_presets() {
+        let mut dump = serde_json::json!({
+            "localStorage": {
+                "swarmapp-presets": "{\"A\":{}}",
+                "tc-extra": "x".repeat(300_000),
+                "swarm-host": "http://127.0.0.1:7801"
+            }
+        });
+        let skipped = filter_oversize_local_storage(&mut dump, MAX_WEBVIEW_IMPORT_VALUE_BYTES);
+        assert_eq!(skipped, vec!["tc-extra".to_string()]);
+        assert_eq!(dump["localStorage"]["swarmapp-presets"], "{\"A\":{}}");
+        assert!(dump["localStorage"].get("tc-extra").is_none());
+        assert_eq!(dump["localStorage"]["swarm-host"], "http://127.0.0.1:7801");
     }
 }

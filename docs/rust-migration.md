@@ -70,6 +70,10 @@ Inside Electron’s folder, Chromium keeps localStorage as LevelDB under `Local 
 
 **Recovery (automatic):** relaunch `npm run tauri:dev` / the Tauri build after this fix. On startup the bridge calls `migrate_electron_data`, which reads the Electron LevelDB (read-only, non-destructive) and fills any keys still absent in Tauri’s webview — including `swarmapp-presets`. Electron’s folder is never modified.
 
+**Dev vs packaged origin:** `tauri:dev` / the packaged app load the UI as `tauri://localhost` (WKWebView). A one-off HTTP origin (`http://127.0.0.1:1430`) may also exist if the CLI briefly served there — localStorage is **not** shared across those origins. Import must succeed on `tauri://localhost`.
+
+**Why a 14 MB dump still left presets empty:** Electron LevelDB can contain multi‑MB keys (observed: `tc-extra` ≈ 12 MB). Shipping the whole dump through Tauri IPC into WKWebView fails or blows quota; the bridge now loads a size-filtered dump (skip values &gt; 256 KB), applies preset keys first, then fires `swarm-storage-imported` so `loadPresets()` re-runs after the async import (it used to race the first paint).
+
 **Recovery (manual, if LevelDB is locked/corrupt):** open Electron Swarm-App → DevTools console or `scripts/export-electron-storage.html` → save `web-storage-import.json` into the Tauri app data dir above → relaunch Tauri.
 
 ## Packaging & auto-update

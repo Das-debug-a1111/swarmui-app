@@ -2199,6 +2199,11 @@ function loadPresets() {
     .forEach(id => $(id).disabled = false);
 }
 
+// Tauri bridge imports Electron localStorage asynchronously; refresh the list once it lands.
+window.addEventListener('swarm-storage-imported', () => {
+  try { loadPresets(); } catch {}
+});
+
 // Modèles de départ Anima : réglages de génération seulement (ni prompt, ni modèle, ni taille), non modifiables.
 // Valeurs : fiche officielle d'Anima et doc SwarmUI ; le CFG d'Aesthetic et le sampler de Turbo viennent de guides, à ajuster à l'usage.
 const BUILTIN_PRESETS = {
@@ -2881,8 +2886,14 @@ window.addEventListener('DOMContentLoaded', () => {
     },
   });
 
-  // Load local presets (no server needed)
+  // Load local presets (no server needed). Tauri may still be filling localStorage
+  // from Electron asynchronously — refresh again when that promise settles.
   loadPresets();
+  window.electronAPI?.whenStorageReady?.().then(() => {
+    loadPresets();
+    const n = App.presets?.length || 0;
+    if (n) toast(`${n} preset${n > 1 ? 's' : ''} local${n > 1 ? 'aux' : ''} chargé${n > 1 ? 's' : ''}`, 2500);
+  }).catch(() => {});
 
   // Auto-connect
   connect();
