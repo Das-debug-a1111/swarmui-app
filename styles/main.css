@@ -3754,3 +3754,8 @@ body.engine-neo #refiner-fields > .field:has(#sel-refiner-model) { order: 6; }
 .pb-bar .pb-profile { width: auto; flex: 0 0 auto; min-width: 150px; }
 .pb-hint { margin: 2px 0 8px; font-size: 12px; color: var(--text-dim, #9aa); }
 .pb-ta { width: 100%; resize: vertical; min-height: 44px; font-family: inherit; }
+
+/* WebKitGTK: closer to Chromium form chrome */
+select, input[type="number"], input[type="checkbox"] {
+  color-scheme: dark;
+}

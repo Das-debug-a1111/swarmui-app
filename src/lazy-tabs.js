@@ -6,10 +6,14 @@ const LazyTabs = (() => {
   const pending = new Map();
 
   const GROUPS = {
+    flux: ['src/flux.js'],
+    inpaint: ['src/inpaint.js', 'src/inpaintScheduler.js'],
+    scheduler: ['src/scheduler.js', 'src/inpaintScheduler.js'],
     comic: ['src/jszip.min.js', 'src/jspdf.umd.min.js', 'src/comic.js'],
     twitter: ['src/watermark.js', 'src/twitter.js'],
     models: ['src/models.js'],
     xyz: ['src/xyzgrid.js'],
+    bd: [], // BD loaded via Ext.tag already when present
   };
 
   function loadScript(src) {
@@ -28,12 +32,7 @@ const LazyTabs = (() => {
   }
 
   async function ensure(tab) {
-    const group = tab === 'comic' ? 'comic'
-      : tab === 'twitter' ? 'twitter'
-      : tab === 'models' ? 'models'
-      : null;
-    // XYZ grid is used from Txt2Img — warm it after first txt2img interaction via ensure('xyz')
-    const list = group ? GROUPS[group] : null;
+    const list = GROUPS[tab];
     if (!list) return;
     for (const src of list) await loadScript(src);
   }
